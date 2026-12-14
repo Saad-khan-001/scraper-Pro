@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Reddit Scraper Pro</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,sans-serif;background:#0f1115;color:#e8eaf0}
+header{background:#171a21;padding:14px 20px;display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #ff4500}
+h1{font-size:20px;margin:0}h1 span{color:#ff6a33}
+main{max-width:1180px;margin:0 auto;padding:18px}
+.card{background:#171a21;border:1px solid #262b36;border-radius:12px;padding:16px;margin-bottom:16px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:end}
+label{font-size:12px;color:#9aa3b2;display:block;margin-bottom:4px}
+input,select{background:#0f1115;color:#e8eaf0;border:1px solid #333a48;border-radius:8px;padding:9px 11px}
+button{background:#ff4500;color:#fff;border:0;border-radius:8px;padding:10px 16px;cursor:pointer;font-weight:600}
+button.ghost{background:#262b36}button:hover{opacity:.88}
+.tabs{display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap}
+.tabs button{background:#262b36}.tabs button.on{background:#ff4500}
+table{width:100%;border-collapse:collapse;font-size:13px}
+td,th{padding:8px;border-bottom:1px solid #262b36;text-align:left;vertical-align:top}
+a{color:#7ab8ff}.muted{color:#9aa3b2;font-size:12px}.err{color:#ff7a7a}.ok{color:#7be495}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.stat{background:#0f1115;border:1px solid #262b36;border-radius:10px;padding:12px}
+.stat b{font-size:22px;display:block}
+.chip{display:inline-block;background:#262b36;border-radius:20px;padding:3px 10px;margin:2px;font-size:12px}
+canvas{width:100%;height:180px}
+.hidden{display:none}
+</style></head><body>
+<header><h1>Reddit <span>Scraper Pro</span></h1><div id="who" class="muted"></div></header>
+<main>
+<div id="auth" class="card">
+  <h3>Login / Register</h3>
+  <div class="row">
+    <div><label>Username</label><input id="username" autocomplete="username"></div>
+    <div><label>Password (8+ chars)</label><input id="password" type="password" autocomplete="current-password"></div>
+    <button id="loginBtn">Login</button>
+    <button id="registerBtn" class="ghost">Register</button>
+  </div><p id="authMsg" class="err"></p>
+</div>
+
+<div id="app" class="hidden">
+  <div class="tabs">
+    <button data-tab="scrape" class="on">Reddit</button>
+    <button data-tab="web">Universal Scraper</button>
+    <button data-tab="collections">Collections</button>
+    <button data-tab="jobs">Scheduled Jobs</button>
+    <button data-tab="watches">Keyword Watches</button>
+    <button data-tab="history">History</button>
+    <button id="logout" class="ghost" style="margin-left:auto">Logout</button>
+  </div>
+
+  <section id="tab-scrape">
+    <div class="card"><div class="row">
+      <div><label>Mode</label><select id="kind">
+        <option value="subreddit">Subreddit</option><option value="search">Search</option><option value="user">User posts</option>
+      </select></div>
+      <div><label id="targetLabel">Subreddit (e.g. technology)</label><input id="target" placeholder="technology"></div>
+      <div id="sortWrap"><label>Sort</label><select id="sort">
+        <option>hot</option><option>new</option><option>top</option><option>rising</option><option>controversial</option>
+      </select></div>
+      <div><label>Time (top/search)</label><select id="time">
+        <option>day</option><option>hour</option><option>week</option><option>month</option><option>year</option><option>all</option>
+      </select></div>
+      <div><label>Limit (1-100)</label><input id="limit" type="number" value="25" min="1" max="100" style="width:80px"></div>
+      <div><label>Save to collection</label><select id="saveTo"><option value="">— don't save —</option></select></div>
+      <button id="scrapeBtn">Scrape</button>
+      <button id="infoBtn" class="ghost">Subreddit info</button>
+    </div><p id="msg" class="muted"></p><div id="info"></div></div>
+    <div class="card hidden" id="analyticsCard"><h3>Analytics</h3><div class="stats" id="stats"></div>
+      <p class="muted">Posts by hour (UTC)</p><canvas id="hours" width="1000" height="180"></canvas>
+      <div id="chips"></div></div>
+    <div class="card hidden" id="resultsCard"><div class="row" style="justify-content:space-between">
+      <h3 id="resultsTitle">Results</h3>
+      <div><input id="filter" placeholder="Filter results...">
+      <button id="dlCsv" class="ghost">CSV</button><button id="dlJson" class="ghost">JSON</button></div></div>
+      <div style="overflow:auto"><table><thead><tr><th>Score</th><th>Title</th><th>Author</th><th>Comments</th><th>Sub</th><th></th></tr></thead>
+      <tbody id="rows"></tbody></table></div></div>
+    <div class="card hidden" id="commentsCard"><h3>Comments</h3><div id="comments"></div></div>
+  </section>
+
+  <section id="tab-web" class="hidden">
+    <div class="card">
+      <div class="row">
+        <div><label>Mode</label><select id="webMode">
+          <option value="auto">Any website (auto-extract)</option>
+          <option value="custom">Custom fields (selectors)</option>
+          <option value="list">List / products (repeated items)</option>
+          <option value="social">Social media link preview</option>
+          <option value="crawl">Crawl site (follow links)</option>
+          <option value="feed">RSS / Atom feed</option>
+          <option value="sitemap">Sitemap discovery</option>
+          <option value="json">JSON API</option>
+        </select></div>
+        <div style="flex:1;min-width:260px"><label>URL</label><input id="webUrl" style="width:100%" placeholder="https://example.com/page"></div>
+        <div id="webPagesWrap" class="hidden"><label>Max pages</label><input id="webPages" type="number" value="10" min="1" max="50" style="width:80px"></div>
+        <button id="webBtn">Scrape</button>
+      </div>
+      <div id="customWrap" class="hidden" style="margin-top:12px">
+        <label>Fields — one per line: name = selector [| attr] [| all]</label>
+        <textarea id="webFields" rows="4" style="width:100%;background:#0f1115;color:#e8eaf0;border:1px solid #333a48;border-radius:8px;padding:9px"
+          placeholder="title = h1&#10;price = .price&#10;image = img.main | src&#10;links = a | href | all"></textarea>
+        <p class="muted">Selectors: tag, .class, #id, tag.class, [attr=value], chains like "div.card h2"</p>
+      </div>
+      <div id="listWrap" class="hidden" style="margin-top:12px">
+        <div><label>Item selector (each match = one record)</label>
+        <input id="itemSelector" style="width:100%" placeholder=".product-card"></div>
+        <label style="margin-top:8px">Item fields — one per line: name = selector [| attr]</label>
+        <textarea id="itemFields" rows="4" style="width:100%;background:#0f1115;color:#e8eaf0;border:1px solid #333a48;border-radius:8px;padding:9px"
+          placeholder="name = h2&#10;price = .price&#10;link = a | href"></textarea>
+      </div>
+      <div id="jsonWrap" class="hidden" style="margin-top:12px">
+        <label>JSON path (optional, e.g. data.items[*].title)</label>
+        <input id="jsonPath" style="width:100%" placeholder="data[*].name">
+      </div>
+      <div class="row" style="margin-top:12px">
+        <div><label>Save this scraper as</label><input id="scraperName" placeholder="My product scraper"></div>
+        <button id="scraperSave" class="ghost">Save scraper</button>
+        <button id="webDlJson" class="ghost">Download result JSON</button>
+        <button id="webDlCsv" class="ghost">Download items CSV</button>
+      </div>
+      <div id="savedScrapers"></div>
+      <p id="webMsg" class="muted"></p>
+    </div>
+    <div class="card hidden" id="webResultCard"><h3>Result</h3>
+      <pre id="webResult" style="white-space:pre-wrap;word-break:break-word;font-size:12px;max-height:600px;overflow:auto"></pre>
+    </div>
+  </section>
+
+  <section id="tab-collections" class="hidden"><div class="card">
+    <div class="row"><div><label>New collection name</label><input id="colName"></div>
+    <button id="colCreate">Create</button></div><div id="colList"></div></div></section>
+
+  <section id="tab-jobs" class="hidden"><div class="card">
+    <p class="muted">Auto-scrape on a schedule and save into a collection. Minimum interval 15 minutes.</p>
+    <div class="row">
+      <div><label>Mode</label><select id="jobKind"><option value="subreddit">Subreddit</option><option value="search">Search</option></select></div>
+      <div><label>Target</label><input id="jobTarget" placeholder="technology or keyword"></div>
+      <div><label>Every (minutes)</label><input id="jobInterval" type="number" value="60" min="15" max="1440" style="width:90px"></div>
+      <div><label>Save to</label><select id="jobCollection"></select></div>
+      <button id="jobCreate">Create job</button></div><div id="jobList"></div></div></section>
+
+  <section id="tab-watches" class="hidden"><div class="card">
+    <p class="muted">Track keywords across your saved posts.</p>
+    <div class="row"><div><label>Keyword</label><input id="watchKw"></div>
+    <div><label>Subreddit (optional)</label><input id="watchSub"></div>
+    <button id="watchCreate">Add watch</button></div><div id="watchList"></div></div></section>
+
+  <section id="tab-history" class="hidden"><div class="card"><div id="historyList"></div></div></section>
+</div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+let token=localStorage.getItem('token')||'', lastPosts=[];
+async function api(path,opts={}){
+  const r=await fetch(path,{...opts,headers:{'Content-Type':'application/json',Authorization:'Bearer '+token,...(opts.headers||{})}});
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok) throw new Error(j.error||('HTTP '+r.status));
+  return j;
+}
+function el(tag,text,cls){const e=document.createElement(tag);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e;}
+async function auth(mode){
+  try{
+    const j=await api('/api/'+mode,{method:'POST',body:JSON.stringify({username:$('username').value.trim(),password:$('password').value})});
+    token=j.token;localStorage.setItem('token',token);showApp(j.username);
+  }catch(e){$('authMsg').textContent=e.message;}
+}
+$('loginBtn').onclick=()=>auth('login');
+$('registerBtn').onclick=()=>auth('register');
+$('logout').onclick=()=>{token='';localStorage.removeItem('token');location.reload();};
+function showApp(name){
+  $('auth').classList.add('hidden');$('app').classList.remove('hidden');
+  $('who').textContent='Logged in as '+name;loadCollections();loadJobs();loadWatches();loadHistory();
+}
+document.querySelectorAll('.tabs button[data-tab]').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('.tabs button').forEach(x=>x.classList.remove('on'));b.classList.add('on');
+  ['scrape','web','collections','jobs','watches','history'].forEach(t=>$('tab-'+t).classList.toggle('hidden',t!==b.dataset.tab));
+  if(b.dataset.tab==='web')loadScrapers();
+  if(b.dataset.tab==='collections')loadCollections();
+  if(b.dataset.tab==='jobs')loadJobs();
+  if(b.dataset.tab==='watches')loadWatches();
+  if(b.dataset.tab==='history')loadHistory();
+});
+$('kind').onchange=()=>{
+  const k=$('kind').value;
+  $('targetLabel').textContent=k==='subreddit'?'Subreddit (e.g. technology)':k==='search'?'Search query':'Username';
+  $('sortWrap').style.display=k==='subreddit'?'':'none';
+};
+async function loadCollections(){
+  const {collections}=await api('/api/collections');
+  for(const sel of [$('saveTo'),$('jobCollection')]){
+    const keep=sel.value;sel.innerHTML=sel.id==='saveTo'?'<option value="">— don\'t save —</option>':'';
+    collections.forEach(c=>{const o=el('option',c.name+' ('+c.n+')');o.value=c.id;sel.appendChild(o);});
+    sel.value=keep;
+  }
+  const list=$('colList');list.innerHTML='';
+  collections.forEach(c=>{
+    const row=el('div');row.className='row';row.style.marginTop='10px';
+    row.append(el('b',c.name),el('span',c.n+' posts','muted'));
+    const view=el('button','View + analytics','ghost');
+    view.onclick=async()=>{const j=await api('/api/collections/'+c.id);showResults(j.posts,'Collection: '+c.name,j.analytics);
+      document.querySelector('[data-tab=scrape]').click();};
+    const csv=el('button','CSV','ghost');csv.onclick=()=>download('/api/collections/'+c.id+'/export?format=csv');
+    const json=el('button','JSON','ghost');json.onclick=()=>download('/api/collections/'+c.id+'/export?format=json');
+    const del=el('button','Delete','ghost');
+    del.onclick=async()=>{if(confirm('Delete collection '+c.name+'?')){await api('/api/collections/'+c.id,{method:'DELETE'});loadCollections();}};
+    row.append(view,csv,json,del);list.appendChild(row);
+  });
+}
+async function download(path){
+  const r=await fetch(path,{headers:{Authorization:'Bearer '+token}});
+  const blob=await r.blob();const a=document.createElement('a');
+  a.href=URL.createObjectURL(blob);a.download=path.includes('json')?'posts.json':'posts.csv';a.click();
+}
+$('colCreate').onclick=async()=>{await api('/api/collections',{method:'POST',body:JSON.stringify({name:$('colName').value})});$('colName').value='';loadCollections();};
+function showResults(posts,title,analytics){
+  lastPosts=posts;
+  $('resultsCard').classList.remove('hidden');
+  $('resultsTitle').textContent=title+' — '+posts.length+' posts';
+  renderRows(posts);
+  if(analytics&&analytics.count){
+    $('analyticsCard').classList.remove('hidden');
+    const s=$('stats');s.innerHTML='';
+    [['Posts',analytics.count],['Avg score',analytics.avgScore],['Median score',analytics.medianScore],
+     ['Total comments',analytics.totalComments],['Engagement',analytics.engagement],
+     ['Sentiment +/−',analytics.sentiment.positive+' / '+analytics.sentiment.negative]
+    ].forEach(([k,v])=>{const d=el('div',null,'stat');d.append(el('b',String(v)),el('span',k,'muted'));s.appendChild(d);});
+    const chips=$('chips');chips.innerHTML='';
+    chips.append(el('p','Top words: ','muted'));
+    analytics.topWords.slice(0,15).forEach(w=>chips.append(el('span',w.name+' ×'+w.count,'chip')));
+    chips.append(el('p','Top authors: ','muted'));
+    analytics.topAuthors.slice(0,8).forEach(w=>chips.append(el('span','u/'+w.name+' ×'+w.count,'chip')));
+    drawHours(analytics.hoursUtc);
+  }
+}
+function drawHours(hours){
+  const c=$('hours'),x=c.getContext('2d');x.clearRect(0,0,c.width,c.height);
+  const max=Math.max(...hours,1),bw=c.width/24;
+  x.fillStyle='#ff6a33';
+  hours.forEach((v,i)=>{const h=v/max*150;x.fillRect(i*bw+3,170-h,bw-6,h);});
+  x.fillStyle='#9aa3b2';x.font='11px sans-serif';
+  for(let i=0;i<24;i+=3)x.fillText(i+':00',i*bw+3,179);
+}
+function renderRows(posts){
+  const tb=$('rows');tb.innerHTML='';
+  posts.forEach(p=>{
+    const tr=document.createElement('tr');
+    tr.append(el('td',String(p.score)));
+    const td=document.createElement('td');const a=el('a',p.title);a.href=p.permalink;a.target='_blank';a.rel='noopener';
+    td.append(a);if(p.flair)td.append(el('div',p.flair,'muted'));tr.append(td);
+    tr.append(el('td','u/'+p.author),el('td',String(p.comments)),el('td','r/'+p.subreddit));
+    const tdB=document.createElement('td');const b=el('button','Comments','ghost');
+    b.onclick=()=>loadComments(p);tdB.append(b);tr.append(tdB);
+    tb.appendChild(tr);
+  });
+}
+$('filter').oninput=()=>{
+  const q=$('filter').value.toLowerCase();
+  renderRows(lastPosts.filter(p=>(p.title+' '+p.author+' '+p.subreddit).toLowerCase().includes(q)));
+};
+async function loadComments(p){
+  $('commentsCard').classList.remove('hidden');
+  $('comments').textContent='Loading comments...';
+  try{
+    const j=await api('/api/comments',{method:'POST',body:JSON.stringify({subreddit:p.subreddit,postId:p.id,limit:100})});
+    const box=$('comments');box.innerHTML='';
+    box.append(el('p',j.count+' comments (top first)','muted'));
+    j.comments.slice(0,50).forEach(c=>{
+      const d=el('div');d.style.cssText='border-bottom:1px solid #262b36;padding:8px 0';
+      d.append(el('b','u/'+c.author+' · '+c.score+' pts'),el('div',c.body));
+      box.appendChild(d);
+    });
+  }catch(e){$('comments').textContent=e.message;}
+}
+$('scrapeBtn').onclick=async()=>{
+  const kind=$('kind').value,target=$('target').value.trim();
+  const body={kind,limit:+$('limit').value,time:$('time').value,sort:$('sort').value,
+    collectionId:$('saveTo').value?+$('saveTo').value:null};
+  if(kind==='subreddit')body.subreddit=target;
+  if(kind==='search')body.query=target;
+  if(kind==='user')body.username=target;
+  $('msg').textContent='Scraping Reddit...';$('msg').className='muted';
+  try{
+    const j=await api('/api/scrape',{method:'POST',body:JSON.stringify(body)});
+    $('msg').textContent='Done: '+j.posts.length+' posts'+(j.saved?' · saved '+j.saved+' to collection':'');
+    $('msg').className='ok';
+    showResults(j.posts,j.label,j.analytics);loadCollections();
+  }catch(e){$('msg').textContent=e.message;$('msg').className='err';}
+};
+$('infoBtn').onclick=async()=>{
+  try{
+    const j=await api('/api/subreddit-info',{method:'POST',body:JSON.stringify({subreddit:$('target').value.trim()})});
+    $('info').textContent='r/'+j.name+' — '+(j.subscribers||0).toLocaleString()+' subscribers · '+
+      (j.activeUsers||0).toLocaleString()+' active · '+j.description;
+  }catch(e){$('msg').textContent=e.message;$('msg').className='err';}
+};
+$('dlCsv').onclick=()=>{
+  const cols=['id','subreddit','title','author','score','comments','permalink'];
+  const esc=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
+  const csv=[cols.join(','),...lastPosts.map(p=>cols.map(c=>esc(p[c])).join(','))].join('\n');
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download='reddit-posts.csv';a.click();
+};
+$('dlJson').onclick=()=>{
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([JSON.stringify(lastPosts,null,2)],{type:'application/json'}));
+  a.download='reddit-posts.json';a.click();
+};
+async function loadJobs(){
+  const {jobs}=await api('/api/jobs');const list=$('jobList');list.innerHTML='';
+  jobs.forEach(j=>{
+    const row=el('div');row.className='row';row.style.marginTop='10px';
+    const params=JSON.parse(j.params);
+    row.append(el('b',j.kind+': '+(params.subreddit||params.query||'')),
+      el('span','every '+j.interval_min+' min · last: '+(j.last_run?new Date(j.last_run).toLocaleString():'never')+' · '+j.last_count+' posts','muted'));
+    const del=el('button','Delete','ghost');
+    del.onclick=async()=>{await api('/api/jobs/'+j.id,{method:'DELETE'});loadJobs();};
+    row.append(del);list.appendChild(row);
+  });
+}
+$('jobCreate').onclick=async()=>{
+  const kind=$('jobKind').value,target=$('jobTarget').value.trim();
+  const params=kind==='subreddit'?{subreddit:target,sort:'hot',limit:50}:{query:target,limit:50};
+  params.collectionId=$('jobCollection').value?+$('jobCollection').value:null;
+  await api('/api/jobs',{method:'POST',body:JSON.stringify({kind,params,intervalMin:+$('jobInterval').value})});
+  loadJobs();
+};
+async function loadWatches(){
+  const {watches}=await api('/api/watches');const list=$('watchList');list.innerHTML='';
+  watches.forEach(w=>{
+    const row=el('div');row.className='row';row.style.marginTop='10px';
+    row.append(el('b','"'+w.keyword+'"'+(w.subreddit?' in r/'+w.subreddit:'')),
+      el('span',w.matches+' matches in saved posts','muted'));
+    const del=el('button','Delete','ghost');
+    del.onclick=async()=>{await api('/api/watches/'+w.id,{method:'DELETE'});loadWatches();};
+    row.append(del);list.appendChild(row);
+  });
+}
+$('watchCreate').onclick=async()=>{
+  await api('/api/watches',{method:'POST',body:JSON.stringify({keyword:$('watchKw').value,subreddit:$('watchSub').value})});
+  $('watchKw').value='';loadWatches();
+};
+async function loadHistory(){
+  const {history}=await api('/api/history');const list=$('historyList');list.innerHTML='';
+  history.forEach(h=>{
+    const row=el('div');row.className='row';
+    row.append(el('span',new Date(h.at).toLocaleString(),'muted'),el('b',h.action),
+      el('span',h.detail),el('span',h.count+' items','muted'));
+    list.appendChild(row);
+  });
+}
+// ---------- universal scraper ----------
+let webLast=null;
+$('webMode').onchange=()=>{
+  const m=$('webMode').value;
+  $('customWrap').classList.toggle('hidden',m!=='custom');
+  $('listWrap').classList.toggle('hidden',m!=='list');
+  $('jsonWrap').classList.toggle('hidden',m!=='json');
+  $('webPagesWrap').classList.toggle('hidden',m!=='crawl');
+};
+function parseFieldLines(text){
+  return text.split('\n').map(l=>l.trim()).filter(Boolean).map(l=>{
+    const [left,...rest]=l.split('|').map(s=>s.trim());
+    const eq=left.indexOf('=');
+    const f={name:left.slice(0,eq).trim(),selector:left.slice(eq+1).trim()};
+    rest.forEach(r=>{if(r==='all')f.multiple=true;else if(r)f.attr=r;});
+    return f;
+  }).filter(f=>f.name&&f.selector);
+}
+function webConfig(){
+  const mode=$('webMode').value;
+  const cfg={mode,url:$('webUrl').value.trim()};
+  if(mode==='custom')cfg.fields=parseFieldLines($('webFields').value);
+  if(mode==='list'){cfg.itemSelector=$('itemSelector').value.trim();cfg.itemFields=parseFieldLines($('itemFields').value);}
+  if(mode==='json')cfg.path=$('jsonPath').value.trim();
+  if(mode==='crawl')cfg.maxPages=+$('webPages').value;
+  return cfg;
+}
+async function runWeb(cfg){
+  $('webMsg').textContent='Scraping...';$('webMsg').className='muted';
+  try{
+    let j;
+    if(cfg.mode==='auto')j=await api('/api/web/scrape',{method:'POST',body:JSON.stringify({url:cfg.url})});
+    else if(cfg.mode==='custom')j=await api('/api/web/scrape',{method:'POST',body:JSON.stringify({url:cfg.url,fields:cfg.fields,auto:false})});
+    else if(cfg.mode==='list')j=await api('/api/web/scrape',{method:'POST',body:JSON.stringify({url:cfg.url,itemSelector:cfg.itemSelector,itemFields:cfg.itemFields,auto:false})});
+    else if(cfg.mode==='social')j=await api('/api/web/social',{method:'POST',body:JSON.stringify({url:cfg.url})});
+    else if(cfg.mode==='crawl')j=await api('/api/web/crawl',{method:'POST',body:JSON.stringify({url:cfg.url,maxPages:cfg.maxPages})});
+    else if(cfg.mode==='feed')j=await api('/api/web/feed',{method:'POST',body:JSON.stringify({url:cfg.url})});
+    else if(cfg.mode==='sitemap')j=await api('/api/web/sitemap',{method:'POST',body:JSON.stringify({url:cfg.url})});
+    else if(cfg.mode==='json')j=await api('/api/web/json',{method:'POST',body:JSON.stringify({url:cfg.url,path:cfg.path})});
+    webLast=j;
+    $('webResultCard').classList.remove('hidden');
+    $('webResult').textContent=JSON.stringify(j,null,2).slice(0,60000);
+    $('webMsg').textContent='Done.';$('webMsg').className='ok';
+  }catch(e){$('webMsg').textContent=e.message;$('webMsg').className='err';}
+}
+$('webBtn').onclick=()=>runWeb(webConfig());
+$('scraperSave').onclick=async()=>{
+  const name=$('scraperName').value.trim();
+  if(!name){$('webMsg').textContent='Give the scraper a name first.';return;}
+  await api('/api/scrapers',{method:'POST',body:JSON.stringify({name,config:webConfig()})});
+  $('scraperName').value='';loadScrapers();
+};
+async function loadScrapers(){
+  const {scrapers}=await api('/api/scrapers');
+  const box=$('savedScrapers');box.innerHTML='';
+  scrapers.forEach(s=>{
+    const row=el('div');row.className='row';row.style.marginTop='8px';
+    const cfg=JSON.parse(s.config);
+    row.append(el('b',s.name),el('span',cfg.mode+' · '+cfg.url,'muted'));
+    const run=el('button','Run','ghost');run.onclick=()=>runWeb(cfg);
+    const del=el('button','Delete','ghost');
+    del.onclick=async()=>{await api('/api/scrapers/'+s.id,{method:'DELETE'});loadScrapers();};
+    row.append(run,del);box.appendChild(row);
+  });
+}
+$('webDlJson').onclick=()=>{
+  if(!webLast)return;
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([JSON.stringify(webLast,null,2)],{type:'application/json'}));
+  a.download='scrape-result.json';a.click();
+};
+$('webDlCsv').onclick=()=>{
+  const items=webLast&&(webLast.items||webLast.result||webLast.pages);
+  if(!Array.isArray(items)||!items.length){$('webMsg').textContent='No list items to export as CSV.';return;}
+  const cols=[...new Set(items.flatMap(i=>Object.keys(i)))];
+  const esc=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
+  const csv=[cols.join(','),...items.map(i=>cols.map(c=>esc(i[c])).join(','))].join('\n');
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download='scrape-items.csv';a.click();
+};
+if(token){api('/api/stats').then(()=>showApp('you')).catch(()=>{token='';localStorage.removeItem('token');});}
+</script></body></html>

@@ -1,0 +1,11 @@
+{
+  "name": "reddit-scraper-pro",
+  "version": "1.0.0",
+  "description": "Full-stack Reddit scraper with analytics, collections, scheduled jobs and keyword watches. Zero dependencies.",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test tests/*.test.js"
+  },
+  "engines": { "node": ">=22" }
+}
